@@ -1,0 +1,38 @@
+substitutions:
+  device_name: esp32-pvvx
+  friendly_name: esp32_pvvx
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+
+logger:
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "${friendly_name} Fallback Hotspot"
+    password: !secret fallback_ap_password
+  fast_connect: true
+  power_save_mode: LIGHT
+
+captive_portal:
+
+time:
+  - platform: homeassistant
+    id: ha_time
+
+esp32_ble_tracker:
+  scan_parameters:
+    interval: 120ms
+    window: 90ms
+    active: false

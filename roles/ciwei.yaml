@@ -1,0 +1,148 @@
+ble_client:
+  - mac_address: ${ciwei_mac}
+    id: pvvx_ble_display_ciwei
+    on_connect:
+      then:
+        - logger.log: "ciwei display connected"
+        - delay: 3s
+        - button.press: time_sync_ciwei
+        - delay: 500ms
+        - ble_client.ble_write:
+            id: pvvx_ble_display_ciwei
+            service_uuid: "1F10"
+            characteristic_uuid: "1F1F"
+            value: [0x55]
+    on_disconnect:
+      then:
+        - logger.log: "ciwei display disconnected"
+
+
+
+sensor:
+  - platform: ble_client
+    type: characteristic
+    ble_client_id: pvvx_ble_display_ciwei
+    name: "ciwei Xiaomi 3 Battery"
+    service_uuid: '180f'
+    characteristic_uuid: '2a19'
+    update_interval: 24h
+    unit_of_measurement: "%"
+    entity_category: diagnostic
+
+  # 读取 PVVX 原始配置（写 0x55 后由 Notify 返回）
+  - platform: ble_client
+    type: characteristic
+    ble_client_id: pvvx_ble_display_ciwei
+    name: "ciwei PVVX Advertising Interval"
+    service_uuid: "1F10"
+    characteristic_uuid: "1F1F"
+    notify: true
+    update_interval: never
+    unit_of_measurement: "ms"
+    accuracy_decimals: 1
+    entity_category: diagnostic
+    lambda: |-
+      if (x.size() < 7 || x[0] != 0x55) return NAN;
+      return x[6] * 62.5f;
+
+button:
+  - platform: template
+    name: "ciwei Xiaomi 3 Display ON"
+    on_press:
+      - delay: 200ms
+      - ble_client.ble_write:
+          id: pvvx_ble_display_ciwei
+          service_uuid: "1f10"
+          characteristic_uuid: "1f1f"
+          value: [0x55, 0x85, 0x10, 0x0A, 0x06, 0x10, 0x08, 0xA9, 0x31, 0x63, 0x08, 0x5A]
+
+  - platform: template
+    name: "ciwei Xiaomi 3 Display OFF"
+    on_press:
+      - ble_client.ble_write:
+          id: pvvx_ble_display_ciwei
+          service_uuid: "1f10"
+          characteristic_uuid: "1f1f"
+          value: [0x55, 0x85, 0x90, 0x0A, 0x06, 0x10, 0x08, 0xA9, 0x31, 0x63, 0x08, 0x5A]
+
+  - platform: template
+    name: "ciwei Apply 1000ms Config"
+    entity_category: config
+    on_press:
+      - ble_client.ble_write:
+          id: pvvx_ble_display_ciwei
+          service_uuid: "1F10"
+          characteristic_uuid: "1F1F"
+          value: [0x55, 0x85, 0x10, 0x0A, 0x06, 0x10, 0x08, 0xA9, 0x31, 0x63, 0x08, 0x5A]
+
+  - platform: template
+    name: "ciwei Read PVVX Config"
+    entity_category: config
+    on_press:
+      - ble_client.ble_write:
+          id: pvvx_ble_display_ciwei
+          service_uuid: "1F10"
+          characteristic_uuid: "1F1F"
+          value: [0x55]
+
+  - platform: template
+    name: "ciwei Time SYNC"
+    id: time_sync_ciwei
+    on_press:
+      - lambda: |-
+          auto time_now = id(ha_time).now();
+          if (!time_now.is_valid()) {
+            ESP_LOGW("ble_time", "HA time not ready");
+            return;
+          }
+          struct tm local_tm = time_now.to_c_tm();
+          time_t local_timestamp = mktime(&local_tm);
+          uint32_t ts = (uint32_t) local_timestamp;
+          std::vector<uint8_t> pkt = {
+            0x23,
+            (uint8_t)(ts & 0xFF),
+            (uint8_t)((ts >> 8) & 0xFF),
+            (uint8_t)((ts >> 16) & 0xFF),
+            (uint8_t)((ts >> 24) & 0xFF)
+          };
+          id(ble_time_sync_ciwei).execute(pkt);
+          ESP_LOGI("ble_time", "ciwei time sync: %u", (unsigned) ts);
+
+  - platform: template
+    name: "ciwei Set Wrong Time"
+    id: set_wrong_time_ciwei
+    entity_category: config
+    on_press:
+      - if:
+          condition:
+            lambda: 'return id(ha_time).now().is_valid();'
+          then:
+            - ble_client.ble_write:
+                id: pvvx_ble_display_ciwei
+                service_uuid: "1F10"
+                characteristic_uuid: "1F1F"
+                value: !lambda |-
+                  auto t = id(ha_time).now();
+                  struct tm local_tm = t.to_c_tm();
+                  time_t local_ts = mktime(&local_tm);
+                  uint32_t ts = (uint32_t) local_ts - 3600;
+                  return std::vector<uint8_t>{
+                    0x23,
+                    (uint8_t)(ts & 0xFF),
+                    (uint8_t)((ts >> 8) & 0xFF),
+                    (uint8_t)((ts >> 16) & 0xFF),
+                    (uint8_t)((ts >> 24) & 0xFF)
+                  };
+          else:
+            - logger.log: "HA time not ready, skip wrong-time write"
+
+script:
+  - id: ble_time_sync_ciwei
+    parameters:
+      pkt: std::vector<uint8_t>
+    then:
+      - ble_client.ble_write:
+          id: pvvx_ble_display_ciwei
+          service_uuid: "1F10"
+          characteristic_uuid: "1F1F"
+          value: !lambda "return pkt;"

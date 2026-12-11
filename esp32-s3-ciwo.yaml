@@ -1,0 +1,12 @@
+substitutions:
+  device_name: esp32-s3-ciwo
+  friendly_name: esp32_s3_ciwo
+
+  # 次卧温湿度计 Pro，替换成实际 MAC
+  wenshiduji_pro_name: "次卧小米温湿度计 Pro"
+  wenshiduji_pro_mac: "A4:C1:38:F5:1D:8D"
+
+packages:
+  base: !include common/base.yaml
+  hardware: !include hardware/s3.yaml
+  wenshiduji_pro: !include roles/wenshiduji_pro.yaml

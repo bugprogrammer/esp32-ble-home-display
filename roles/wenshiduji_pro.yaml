@@ -1,0 +1,93 @@
+# LYWSD02MMC / 温湿度计 Pro
+# 原厂固件：通过 BLE 时间特征值校时，不需要刷 PVVX。
+ble_client:
+  - mac_address: ${wenshiduji_pro_mac}
+    id: wenshiduji_pro_clock
+    auto_connect: true
+    on_connect:
+      then:
+        - logger.log: "Thermo Pro connected, waiting for HA time..."
+        - delay: 3s
+        - script.execute: wenshiduji_pro_time_sync
+    on_disconnect:
+      then:
+        - logger.log: "Thermo Pro disconnected"
+
+
+
+sensor:
+  - platform: ble_client
+    type: characteristic
+    ble_client_id: wenshiduji_pro_clock
+    name: "${wenshiduji_pro_name} Battery"
+    service_uuid: "EBE0CCB0-7A0A-4B0C-8A1A-6FF2997DA3A6"
+    characteristic_uuid: "EBE0CCC4-7A0A-4B0C-8A1A-6FF2997DA3A6"
+    update_interval: 24h
+    unit_of_measurement: "%"
+    device_class: battery
+    entity_category: diagnostic
+
+button:
+  - platform: template
+    name: "${wenshiduji_pro_name} Time SYNC"
+    id: wenshiduji_pro_time_sync_button
+    on_press:
+      - script.execute: wenshiduji_pro_time_sync
+  - platform: template
+    name: "${wenshiduji_pro_name} Set Wrong Time"
+    id: wenshiduji_pro_set_wrong_time_button
+    entity_category: config
+    on_press:
+      - script.execute: wenshiduji_pro_set_wrong_time
+
+script:
+  - id: wenshiduji_pro_time_sync
+    then:
+      - if:
+          condition:
+            lambda: 'return id(ha_time).now().is_valid();'
+          then:
+            - ble_client.ble_write:
+                id: wenshiduji_pro_clock
+                # 原厂 LYWSD02MMC 时间服务
+                service_uuid: "EBE0CCB0-7A0A-4B0C-8A1A-6FF2997DA3A6"
+                characteristic_uuid: "EBE0CCB7-7A0A-4B0C-8A1A-6FF2997DA3A6"
+                value: !lambda |-
+                  auto t = id(ha_time).now();
+                  // 原厂 Web 对时格式：UTC epoch + 时区小时
+                  uint32_t ts = (uint32_t) t.timestamp;
+                  int8_t tz = 8;  // Asia/Shanghai
+                  return std::vector<uint8_t>{
+                    (uint8_t)(ts & 0xFF),
+                    (uint8_t)((ts >> 8) & 0xFF),
+                    (uint8_t)((ts >> 16) & 0xFF),
+                    (uint8_t)((ts >> 24) & 0xFF),
+                    (uint8_t) tz
+                  };
+          else:
+            - logger.log: "HA time not ready, skip Thermo Pro sync"
+
+  - id: wenshiduji_pro_set_wrong_time
+    then:
+      - if:
+          condition:
+            lambda: 'return id(ha_time).now().is_valid();'
+          then:
+            - ble_client.ble_write:
+                id: wenshiduji_pro_clock
+                service_uuid: "EBE0CCB0-7A0A-4B0C-8A1A-6FF2997DA3A6"
+                characteristic_uuid: "EBE0CCB7-7A0A-4B0C-8A1A-6FF2997DA3A6"
+                value: !lambda |-
+                  auto t = id(ha_time).now();
+                  // 故意慢 1 小时，用于测试 Time SYNC
+                  uint32_t ts = (uint32_t) t.timestamp - 3600;
+                  int8_t tz = 8;
+                  return std::vector<uint8_t>{
+                    (uint8_t)(ts & 0xFF),
+                    (uint8_t)((ts >> 8) & 0xFF),
+                    (uint8_t)((ts >> 16) & 0xFF),
+                    (uint8_t)((ts >> 24) & 0xFF),
+                    (uint8_t) tz
+                  };
+          else:
+            - logger.log: "HA time not ready, skip wrong-time write"

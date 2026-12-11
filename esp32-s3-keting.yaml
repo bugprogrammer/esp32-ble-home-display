@@ -1,0 +1,11 @@
+substitutions:
+  device_name: esp32-s3-keting
+  friendly_name: esp32-s3-keting
+  nas_mac: "A4:C1:38:9A:D8:19"
+  ciwei_mac: "A4:C1:38:21:2D:90"
+
+packages:
+  base: !include common/base.yaml
+  hardware: !include hardware/s3.yaml
+  nas: !include roles/nas.yaml
+  ciwei: !include roles/ciwei.yaml

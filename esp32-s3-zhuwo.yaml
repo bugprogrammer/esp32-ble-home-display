@@ -1,0 +1,17 @@
+substitutions:
+  device_name: esp32-s3-zhuwo
+  friendly_name: esp32_s3_zhuwo
+
+  # 主卫 Xiaomi 3 / C401 指示牌
+  zhuwei_mac: "A4:C1:38:EC:F0:30"
+
+  # 主卧温湿度计 Pro，替换成实际 MAC
+  wenshiduji_pro_name: "主卧小米温湿度计 Pro"
+  wenshiduji_pro_mac: "A4:C1:38:73:A6:49"
+
+packages:
+  base: !include common/base.yaml
+  hardware: !include hardware/s3.yaml
+  zhuwei: !include roles/zhuwei.yaml
+  wenshiduji_pro: !include roles/wenshiduji_pro.yaml
+
